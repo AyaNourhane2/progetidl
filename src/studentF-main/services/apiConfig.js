@@ -1,41 +1,36 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:8081/api';
+// VOTRE APPLICATION RENDER FRONTEND
+const RENDER_BASE_URL = 'https://studentproget-cd.onrender.com';
 
-const api = axios.create({
-  baseURL: API_BASE_URL,
+console.log('🔗 Frontend Render URL:', RENDER_BASE_URL);
+
+// Configuration Axios pour votre frontend Render
+export const renderApi = axios.create({
+  baseURL: RENDER_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000,
+  timeout: 30000,
 });
 
-// Intercepteur pour les réponses
-api.interceptors.response.use(
-  (response) => {
-    // S'assurer que la réponse a la bonne structure
-    if (response && response.data !== undefined) {
-      return response;
-    }
-    // Si la réponse n'a pas la structure attendue, la normaliser
-    return {
-      ...response,
-      data: response.data || []
-    };
+// Debug des requêtes
+renderApi.interceptors.request.use(
+  (config) => {
+    console.log(`🚀 Render Frontend: ${config.method?.toUpperCase()} ${RENDER_BASE_URL}${config.url}`);
+    return config;
   },
-  (error) => {
-    console.error('API Error:', error);
-    
-    // Retourner une réponse normalisée même en cas d'erreur
-    if (error.response) {
-      return Promise.reject(error);
-    } else if (error.request) {
-      // Pas de réponse du serveur
-      return Promise.reject(new Error('Impossible de contacter le serveur'));
-    } else {
-      return Promise.reject(error);
-    }
-  }
+  (error) => Promise.reject(error)
 );
 
-export default api;
+// Debug des réponses
+renderApi.interceptors.response.use(
+  (response) => {
+    console.log('✅ Render Frontend Success:', response.status);
+    return response;
+  },
+  (error) => {
+    console.error('❌ Render Frontend Error:', error.response?.status, error.message);
+    return Promise.reject(error);
+  }
+);

@@ -1,30 +1,10 @@
-import api from './apiConfig';
+import { renderApi } from '../services/apiConfig';
 
 export const universityService = {
-  getAllUniversities: async () => {
-    try {
-      const response = await api.get('/universities');
-      // S'assurer que nous retournons toujours un tableau
-      if (response && response.data) {
-        return { 
-          data: Array.isArray(response.data) ? response.data : [] 
-        };
-      }
-      return { data: [] };
-    } catch (error) {
-      console.error('Error in universityService.getAllUniversities:', error);
-      // Retourner un tableau vide en cas d'erreur
-      return { data: [] };
-    }
-  },
-  
-  getUniversityById: (id) => api.get(`/universities/${id}`),
-  
-  createUniversity: (universityData) => api.post('/universities', universityData),
-  
-  updateUniversity: (id, universityData) => api.put(`/universities/${id}`, universityData),
-  
-  deleteUniversity: (id) => api.delete(`/universities/${id}`),
-  
-  getUniversityByName: (name) => api.get('/universities/search', { params: { name } }),
+  getAllUniversities: () => renderApi.get('/api/universities'),
+  getUniversityById: (id) => renderApi.get(`/api/universities/${id}`),
+  createUniversity: (university) => renderApi.post('/api/universities', university),
+  updateUniversity: (id, university) => renderApi.put(`/api/universities/${id}`, university),
+  deleteUniversity: (id) => renderApi.delete(`/api/universities/${id}`),
+  searchUniversities: (params) => renderApi.get('/api/universities/search', { params }),
 };

@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { studentService } from '../../services/studentService';
 import { universityService } from '../../services/universityService';
-import Loading from '../common/Loading';
-import ErrorMessage from '../common/ErrorMessage';
 
 const StudentForm = () => {
   const { id } = useParams();
@@ -13,31 +11,20 @@ const StudentForm = () => {
     firstName: '',
     lastName: '',
     email: '',
-    university: null
+    universityId: ''
   });
   const [universities, setUniversities] = useState([]);
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [error, setError] = useState('');
   const [formErrors, setFormErrors] = useState({});
+  const [showUniversityDropdown, setShowUniversityDropdown] = useState(false);
 
   const isEdit = Boolean(id);
 
-  // Fonction pour valider l'email
   const isValidEmail = (email) => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
-  };
-
-  // Fonction pour gérer les erreurs API
-  const handleApiError = (error) => {
-    if (error.response) {
-      return error.response.data || `Erreur ${error.response.status}: ${error.response.statusText}`;
-    } else if (error.request) {
-      return 'Impossible de contacter le serveur. Vérifiez votre connexion.';
-    } else {
-      return 'Une erreur inattendue est survenue.';
-    }
   };
 
   useEffect(() => {
@@ -45,25 +32,27 @@ const StudentForm = () => {
       try {
         setPageLoading(true);
         
-        // Charger les universités
+        console.log('🔄 Loading universities for dropdown...');
         const universitiesResponse = await universityService.getAllUniversities();
-        setUniversities(universitiesResponse.data);
+        console.log('✅ Universities loaded:', universitiesResponse.data);
+        setUniversities(universitiesResponse.data || []);
 
-        // Si mode édition, charger l'étudiant
         if (isEdit) {
+          console.log('🔄 Loading student data for editing...');
           const studentResponse = await studentService.getStudentById(id);
           const student = studentResponse.data;
+          console.log('✅ Student data loaded:', student);
           
           setFormData({
-            firstName: student.firstName || '',
-            lastName: student.lastName || '',
+            firstName: student.firstName || student.first_name || '',
+            lastName: student.lastName || student.last_name || '',
             email: student.email || '',
-            university: student.university || null
+            universityId: student.universityId || student.university_id || student.university?.id || ''
           });
         }
       } catch (err) {
-        setError('Erreur lors du chargement des données');
-        console.error('Error loading initial data:', err);
+        console.error('❌ Error loading initial data:', err);
+        setError('Error loading data: ' + (err.message || 'Please check your connection'));
       } finally {
         setPageLoading(false);
       }
@@ -88,205 +77,300 @@ const StudentForm = () => {
     }
   };
 
-  const handleUniversityChange = (e) => {
-    const universityId = e.target.value;
-    
-    if (universityId) {
-      const university = universities.find(u => u.id === parseInt(universityId));
-      setFormData(prev => ({
-        ...prev,
-        university: university || null
-      }));
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        university: null
-      }));
-    }
+  const handleUniversitySelect = (universityId) => {
+    console.log('🎯 University selected:', universityId);
+    setFormData(prev => ({
+      ...prev,
+      universityId: universityId
+    }));
+    setShowUniversityDropdown(false);
   };
 
   const validateForm = () => {
     const errors = {};
 
     if (!formData.firstName.trim()) {
-      errors.firstName = 'Le prénom est obligatoire';
+      errors.firstName = 'First name is required';
+    } else if (formData.firstName.trim().length < 2) {
+      errors.firstName = 'First name must be at least 2 characters long';
     }
 
     if (!formData.lastName.trim()) {
-      errors.lastName = 'Le nom est obligatoire';
+      errors.lastName = 'Last name is required';
+    } else if (formData.lastName.trim().length < 2) {
+      errors.lastName = 'Last name must be at least 2 characters long';
     }
 
     if (!formData.email.trim()) {
-      errors.email = 'L\'email est obligatoire';
+      errors.email = 'Email is required';
     } else if (!isValidEmail(formData.email)) {
-      errors.email = 'Format d\'email invalide';
+      errors.email = 'Invalid email format';
     }
 
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+ const handleSubmit = async (e) => {
+  e.preventDefault();
+  
+  if (!validateForm()) {
+    return;
+  }
+
+  setLoading(true);
+  setError('');
+
+  try {
+    // FORMAT CORRECT POUR LE BACKEND
+    const studentData = {
+      firstName: formData.firstName.trim(),
+      lastName: formData.lastName.trim(),
+      email: formData.email.trim(),
+      universityId: formData.universityId ? parseInt(formData.universityId) : null
+    };
+
+    console.log('📤 Sending student data to Render:', studentData);
+    console.log('🎯 Selected University ID:', formData.universityId);
+
+    let response;
+    if (isEdit) {
+      response = await studentService.updateStudent(id, studentData);
+      console.log('✅ Student updated successfully');
+    } else {
+      response = await studentService.createStudent(studentData);
+      console.log('✅ Student created successfully');
+    }
     
-    if (!validateForm()) {
-      return;
-    }
-
-    setLoading(true);
-    setError('');
-
-    try {
-      if (isEdit) {
-        await studentService.updateStudent(id, formData);
-      } else {
-        await studentService.createStudent(formData);
-      }
-      
-      navigate('/students');
-    } catch (err) {
-      const errorMessage = handleApiError(err);
-      setError(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+    // Vérifier le résultat final
+    console.log('📋 Final response data:', response.data);
+    console.log('🏛️ University in response:', response.data.university);
+    
+    navigate('/students');
+  } catch (err) {
+    console.error('❌ Error saving student:', err);
+    const errorMessage = err.response?.data?.message || err.message || 'Error saving student. Please try again.';
+    setError(errorMessage);
+  } finally {
+    setLoading(false);
+  }
+};
   const handleCancel = () => {
     navigate('/students');
   };
 
+  const selectedUniversity = universities.find(u => u.id == formData.universityId);
+
   if (pageLoading) {
-    return <Loading message="Chargement..." />;
+    return (
+      <div className="student-container">
+        <div className="student-content">
+          <div className="loading-spinner">
+            <div className="spinner-border text-primary" role="status">
+              <span className="visually-hidden">Loading...</span>
+            </div>
+            <span className="ms-2">Loading form data...</span>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="row justify-content-center">
-      <div className="col-lg-8 col-md-10">
-        <div className="card shadow-sm">
-          <div className="card-header bg-white py-3">
-            <h2 className="h5 mb-0">
-              {isEdit ? 'Modifier l\'étudiant' : 'Créer un nouvel étudiant'}
-            </h2>
-          </div>
-          
-          <div className="card-body p-4">
-            {error && (
-              <ErrorMessage 
-                message={error} 
-                onClose={() => setError('')}
-              />
-            )}
+    <div className="student-container">
+      <div className="student-content student-fade-in">
+        <div className="student-main-header">
+          <h1 className="student-main-title">
+            {isEdit ? 'Edit Student' : 'Create New Student'}
+          </h1>
+        </div>
 
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="row mb-3">
-                <div className="col-md-6">
-                  <label htmlFor="firstName" className="form-label">
-                    Prénom <span className="text-danger">*</span>
-                  </label>
+        <div className="student-main-card">
+          <div className="student-card-header">
+            <h2 className="student-card-title">Student Information</h2>
+          </div>
+          <div className="student-card-body">
+            {error && (
+              <div className="student-error">
+                <strong>Error:</strong> {error}
+              </div>
+            )}
+            
+            <form onSubmit={handleSubmit}>
+              <div className="search-form-grid" style={{gridTemplateColumns: '1fr'}}>
+                {/* First Name */}
+                <div className="form-group-student">
+                  <label className="form-label-student">First Name *</label>
                   <input
                     type="text"
-                    className={`form-control ${formErrors.firstName ? 'is-invalid' : ''}`}
-                    id="firstName"
+                    className={`form-control-student ${formErrors.firstName ? 'error' : ''}`}
                     name="firstName"
                     value={formData.firstName}
                     onChange={handleChange}
                     required
+                    placeholder="Enter first name"
                     disabled={loading}
                   />
                   {formErrors.firstName && (
-                    <div className="invalid-feedback">{formErrors.firstName}</div>
+                    <div className="form-error">{formErrors.firstName}</div>
                   )}
                 </div>
-                
-                <div className="col-md-6">
-                  <label htmlFor="lastName" className="form-label">
-                    Nom <span className="text-danger">*</span>
-                  </label>
+
+                {/* Last Name */}
+                <div className="form-group-student">
+                  <label className="form-label-student">Last Name *</label>
                   <input
                     type="text"
-                    className={`form-control ${formErrors.lastName ? 'is-invalid' : ''}`}
-                    id="lastName"
+                    className={`form-control-student ${formErrors.lastName ? 'error' : ''}`}
                     name="lastName"
                     value={formData.lastName}
                     onChange={handleChange}
                     required
+                    placeholder="Enter last name"
                     disabled={loading}
                   />
                   {formErrors.lastName && (
-                    <div className="invalid-feedback">{formErrors.lastName}</div>
+                    <div className="form-error">{formErrors.lastName}</div>
+                  )}
+                </div>
+
+                {/* Email */}
+                <div className="form-group-student">
+                  <label className="form-label-student">Email *</label>
+                  <input
+                    type="email"
+                    className={`form-control-student ${formErrors.email ? 'error' : ''}`}
+                    name="email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    required
+                    placeholder="Enter email"
+                    disabled={loading}
+                  />
+                  {formErrors.email && (
+                    <div className="form-error">{formErrors.email}</div>
+                  )}
+                </div>
+
+                {/* University Selection */}
+                <div className="form-group-student">
+                  <label className="form-label-student">University</label>
+                  <div className="university-select-container">
+                    <div 
+                      className="university-select-trigger"
+                      onClick={() => !loading && setShowUniversityDropdown(!showUniversityDropdown)}
+                    >
+                      {selectedUniversity ? (
+                        <div className="selected-university">
+                          <strong>{selectedUniversity.name}</strong>
+                          {selectedUniversity.location && (
+                            <span className="university-location"> - {selectedUniversity.location}</span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="select-placeholder">
+                          {loading ? 'Loading universities...' : 'Select university...'}
+                        </div>
+                      )}
+                      <span className="dropdown-arrow">▼</span>
+                    </div>
+                    
+                    {showUniversityDropdown && !loading && (
+                      <div className="university-dropdown">
+                        <div className="dropdown-header">
+                          <span>Select University</span>
+                          <button 
+                            type="button"
+                            className="close-dropdown"
+                            onClick={() => setShowUniversityDropdown(false)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <div className="dropdown-list">
+                          {universities.length > 0 ? (
+                            universities.map(university => (
+                              <div
+                                key={university.id}
+                                className={`dropdown-item ${university.id == formData.universityId ? 'selected' : ''}`}
+                                onClick={() => handleUniversitySelect(university.id)}
+                              >
+                                <div className="university-name">{university.name}</div>
+                                {university.location && (
+                                  <div className="university-location">{university.location}</div>
+                                )}
+                              </div>
+                            ))
+                          ) : (
+                            <div className="dropdown-empty">
+                              No universities available
+                            </div>
+                          )}
+                        </div>
+                        <div className="dropdown-footer">
+                          <button 
+                            type="button"
+                            className="btn-create-university"
+                            onClick={() => navigate('/universities/new')}
+                          >
+                            + CREATE NEW UNIVERSITY
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {formData.universityId && (
+                    <div className="selected-university-info">
+                      <button
+                        type="button"
+                        className="btn-clear-university"
+                        onClick={() => setFormData(prev => ({ ...prev, universityId: '' }))}
+                        disabled={loading}
+                      >
+                        ✕ Clear selection
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
 
-              <div className="mb-3">
-                <label htmlFor="email" className="form-label">
-                  Email <span className="text-danger">*</span>
-                </label>
-                <input
-                  type="email"
-                  className={`form-control ${formErrors.email ? 'is-invalid' : ''}`}
-                  id="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  required
-                  disabled={loading}
-                />
-                {formErrors.email && (
-                  <div className="invalid-feedback">{formErrors.email}</div>
-                )}
-              </div>
-
-              <div className="mb-4">
-                <label htmlFor="university" className="form-label">
-                  Université
-                </label>
-                <select
-                  className="form-select"
-                  id="university"
-                  value={formData.university?.id || ''}
-                  onChange={handleUniversityChange}
-                  disabled={loading}
-                >
-                  <option value="">Sélectionner une université...</option>
-                  {universities.map(university => (
-                    <option key={university.id} value={university.id}>
-                      {university.name} {university.location && `- ${university.location}`}
-                    </option>
-                  ))}
-                </select>
-                <div className="form-text">
-                  Optionnel - vous pourrez assigner une université plus tard
-                </div>
-              </div>
-
-              <div className="d-flex gap-2 pt-3 border-top">
+              {/* ACTION BUTTONS */}
+              <div className="search-actions">
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="btn-student-primary"
                   disabled={loading}
                 >
                   {loading ? (
                     <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
-                      {isEdit ? 'Modification...' : 'Création...'}
+                      <div className="spinner-border spinner-border-sm me-2" role="status">
+                        <span className="visually-hidden">Loading...</span>
+                      </div>
+                      {isEdit ? 'Updating...' : 'Creating...'}
                     </>
                   ) : (
-                    isEdit ? 'Modifier' : 'Créer'
+                    isEdit ? 'UPDATE STUDENT' : 'CREATE STUDENT'
                   )}
                 </button>
-                
                 <button
                   type="button"
-                  className="btn btn-secondary"
+                  className="btn-student-secondary"
                   onClick={handleCancel}
                   disabled={loading}
                 >
-                  Annuler
+                  CANCEL
                 </button>
               </div>
             </form>
+
+            {/* Debug Info */}
+            <div style={{ marginTop: '20px', padding: '10px', background: 'rgba(255,255,255,0.1)', borderRadius: '5px', fontSize: '0.8rem' }}>
+              <strong>Debug Info:</strong><br />
+              - Form Data: {JSON.stringify(formData)}<br />
+              - Universities Loaded: {universities.length}<br />
+              - Selected University: {selectedUniversity ? selectedUniversity.name : 'None'}
+            </div>
           </div>
         </div>
       </div>
