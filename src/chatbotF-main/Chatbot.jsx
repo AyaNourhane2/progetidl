@@ -25,9 +25,16 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
   const [error, setError] = useState('');
   const [darkMode, setDarkMode] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [backendStatus, setBackendStatus] = useState('checking');
   const [particles, setParticles] = useState([]);
   const textareaRef = useRef(null);
   const resultRef = useRef(null);
+
+  // URLs de vos endpoints
+  const BACKEND_URLS = {
+    translate: 'https://chatbot-cdv.onrender.com/chat/translate/',
+    summarize: 'https://chatbot-cdv.onrender.com/chat/summarize/'
+  };
 
   // Fonction pour retourner au dashboard
   const handleBackToDashboard = () => {
@@ -35,7 +42,6 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
     if (onBackToDashboard && typeof onBackToDashboard === 'function') {
       onBackToDashboard();
     } else {
-      // Fallback: redirection directe
       window.location.href = '/dashboard';
     }
   };
@@ -46,10 +52,39 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
     if (onLogout && typeof onLogout === 'function') {
       onLogout();
     } else {
-      // Fallback: déconnexion manuelle
       localStorage.removeItem('authToken');
       localStorage.removeItem('userData');
       window.location.href = '/login';
+    }
+  };
+
+  // Vérifier le statut du backend
+  useEffect(() => {
+    checkBackendStatus();
+  }, []);
+
+  const checkBackendStatus = async () => {
+    try {
+      const response = await fetch(BACKEND_URLS.translate, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text: 'test'
+        }),
+      });
+      
+      if (response.ok) {
+        setBackendStatus('online');
+        console.log('✅ Backend connecté');
+      } else {
+        setBackendStatus('offline');
+        console.log('❌ Backend non disponible - Status:', response.status);
+      }
+    } catch (error) {
+      setBackendStatus('offline');
+      console.log('❌ Erreur de connexion backend:', error);
     }
   };
 
@@ -97,29 +132,80 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
     setResult('');
 
     try {
-      // Simulation d'une réponse
-      const mockResponse = getMockResponse(text, action);
-      
-      setTimeout(() => {
-        setResult(mockResponse);
-        if (resultRef.current) {
-          resultRef.current.scrollIntoView({ behavior: 'smooth' });
-        }
-        setLoading(false);
-      }, 2000);
+      const url = BACKEND_URLS[action];
+      console.log('🔄 Envoi vers:', url);
+      console.log('📤 Données:', { text: text });
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text: text
+        }),
+      });
+
+      console.log('📥 Status:', response.status);
+
+      // Lire la réponse en texte d'abord
+      const responseText = await response.text();
+      console.log('📥 Réponse brute:', responseText);
+
+      if (!responseText) {
+        throw new Error('Réponse vide du serveur');
+      }
+
+      // Parser le JSON
+      let data;
+      try {
+        data = JSON.parse(responseText);
+        console.log('✅ JSON parsé:', data);
+      } catch (parseError) {
+        console.error('❌ Erreur parsing JSON:', parseError);
+        throw new Error('Réponse invalide du serveur');
+      }
+
+      if (!response.ok) {
+        throw new Error(data.error || `Erreur HTTP: ${response.status}`);
+      }
+
+      // Extraire le résultat selon l'action
+      let resultText;
+      if (action === 'translate') {
+        resultText = data.translation || data.result || 'Aucune traduction disponible';
+      } else {
+        resultText = data.summary || data.result || 'Aucun résumé disponible';
+      }
+
+      setResult(`**${action === 'translate' ? 'Traduction Arabe' : 'Résumé du texte'}:**\n\n${resultText}\n\n---\n*Source: Backend API*`);
+
+      if (resultRef.current) {
+        resultRef.current.scrollIntoView({ behavior: 'smooth' });
+      }
 
     } catch (err) {
-      console.error('Error:', err);
-      showError('Erreur de traitement');
+      console.error('🚨 Erreur API:', err);
+      showError(`Erreur: ${err.message}`);
+      
+      // Fallback vers la simulation si le backend échoue
+      console.log('🔄 Activation du mode simulation');
+      const mockResponse = getMockResponse(text, action);
+      setResult(mockResponse);
+      
+      if (resultRef.current) {
+        resultRef.current.scrollIntoView({ behavior: 'smooth' });
+      }
+    } finally {
       setLoading(false);
     }
   };
 
   const getMockResponse = (inputText, actionType) => {
     if (actionType === 'translate') {
-      return `**Traduction Arabe :**\n\nهذا ترجمة تجريبية للنص الذي أدخلته: "${inputText}"\n\n*تمت الترجمة باستخدام نموذج اللغات المتقدمة.*`;
+      return `**Traduction Arabe :**\n\nهذا ترجمة تجريبية للنص الذي أدخلته: "${inputText}"\n\n*Mode simulation - Backend: ${backendStatus}*`;
     } else {
-      return `**Résumé du texte :**\n\nTexte original (${inputText.split(' ').length} mots) : "${inputText}"\n\nRésumé : Ceci est un résumé automatique généré par l'IA. Les points clés du texte ont été extraits et présentés de manière concise.\n\n*Résumé généré avec une précision de 95%.*`;
+      return `**Résumé du texte :**\n\nTexte original (${inputText.split(' ').length} mots) : "${inputText}"\n\nRésumé simulé : Les points principaux du texte ont été extraits automatiquement.\n\n*Mode simulation - Backend: ${backendStatus}*`;
     }
   };
 
@@ -231,6 +317,18 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
               <p className="chatbot-subtitle">
                 Assistant IA de traduction et résumé intelligent
               </p>
+              
+              {/* Indicateur de statut backend */}
+              <div className="backend-status">
+                <div className={`status-indicator ${backendStatus}`}>
+                  <div className="status-dot"></div>
+                  <span className="status-text">
+                    Backend: {backendStatus === 'online' ? 'Connecté ✅' : 
+                             backendStatus === 'offline' ? 'Hors ligne ❌' : 
+                             'Vérification... 🔄'}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -291,8 +389,8 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
                   className="modern-textarea"
                   placeholder={
                     action === 'translate' 
-                      ? 'Saisissez votre texte en anglais...\nExemple: "The quick brown fox jumps over the lazy dog."'
-                      : 'Collez votre texte à résumer ici...\nLe résumé sera généré automatiquement.'
+                      ? 'Saisissez votre texte en anglais...\nExemple: "Hello, how are you today?"'
+                      : 'Collez votre texte à résumer ici...\nExemple: "Climate change is one of the most pressing issues..."'
                   }
                   disabled={loading}
                   rows={4}
@@ -396,6 +494,9 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
                   <span className="result-stat">
                     Généré à {new Date().toLocaleTimeString('fr-FR')}
                   </span>
+                  <span className="result-stat backend-info">
+                    Backend: {backendStatus}
+                  </span>
                 </div>
               </div>
             </div>
@@ -407,6 +508,7 @@ const Chatbot = ({ onBackToDashboard, onLogout }) => {
           <div className="footer-content">
             <div className="tech-stack">
               <span>Powered by Transformers • Helsinki-NLP • React • Django</span>
+              <span className="backend-url">Endpoints: translate/summarize</span>
             </div>
           </div>
         </div>
