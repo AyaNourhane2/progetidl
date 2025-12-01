@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback } from 'react'
 import { courseService } from '../services/api'
 import CourseItem from './CourseItem'
@@ -17,11 +18,39 @@ const CourseList = ({ onEdit, refresh, onCourseDeleted }) => {
     try {
       setLoading(true)
       const response = await courseService.getCourses(searchParams)
-      setCourses(response.data)
+      
+      // Debug: Voir la structure de la réponse
+      console.log('API Response:', response)
+      console.log('Response data:', response.data)
+      
+      // Extraire le tableau de cours de la réponse
+      // Essayez différentes structures possibles
+      let coursesData = []
+      
+      if (Array.isArray(response.data)) {
+        // Si response.data est directement un tableau
+        coursesData = response.data
+      } else if (response.data && Array.isArray(response.data.results)) {
+        // Si la réponse contient une propriété 'results' (typique de DRF pagination)
+        coursesData = response.data.results
+      } else if (response.data && Array.isArray(response.data.courses)) {
+        // Si la réponse contient une propriété 'courses'
+        coursesData = response.data.courses
+      } else if (response.data && typeof response.data === 'object') {
+        // Si c'est un objet, essayez de le convertir en tableau
+        coursesData = Object.values(response.data)
+      } else {
+        // Par défaut, tableau vide
+        coursesData = []
+      }
+      
+      console.log('Extracted courses:', coursesData)
+      setCourses(coursesData)
       setError('')
     } catch (err) {
-      setError('Échec du chargement des cours')
       console.error('Error fetching courses:', err)
+      setError('Échec du chargement des cours')
+      setCourses([]) // Assurez-vous que courses reste un tableau
     } finally {
       setLoading(false)
     }
@@ -80,6 +109,9 @@ const CourseList = ({ onEdit, refresh, onCourseDeleted }) => {
     </div>
   )
 
+  // Assurez-vous que courses est toujours un tableau avant d'utiliser map
+  const coursesToDisplay = Array.isArray(courses) ? courses : []
+
   return (
     <div className="course-list">
       <div className="filters">
@@ -119,15 +151,15 @@ const CourseList = ({ onEdit, refresh, onCourseDeleted }) => {
         </form>
       </div>
 
-      <h2>Liste des cours ({courses.length})</h2>
+      <h2>Liste des cours ({coursesToDisplay.length})</h2>
       
-      {courses.length === 0 ? (
+      {coursesToDisplay.length === 0 ? (
         <p>Aucun cours disponible</p>
       ) : (
         <div className="courses-grid">
-          {courses.map(course => (
+          {coursesToDisplay.map(course => (
             <CourseItem
-              key={course.id}
+              key={course.id || course._id || Math.random()}
               course={course}
               onEdit={onEdit}
               onDelete={handleDelete}

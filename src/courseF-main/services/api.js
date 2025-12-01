@@ -1,13 +1,15 @@
+
 import axios from 'axios'
 
-const API_BASE_URL = 'http://localhost:8000/api'
+// URL du backend déployé sur Render
+const API_BASE_URL = 'https://courseproget-cdvf.onrender.com/api'
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000, // 10 secondes timeout
+  timeout: 30000, // Augmenté à 30 secondes pour Render
 })
 
 // Intercepteur pour les requêtes
@@ -22,23 +24,26 @@ api.interceptors.request.use(
   }
 )
 
-// Intercepteur pour les réponses
+// Intercepteur pour les réponses - MODIFIÉ POUR DEBUG
 api.interceptors.response.use(
   (response) => {
+    console.log('API Response received:', {
+      status: response.status,
+      data: response.data,
+      headers: response.headers
+    })
     return response
   },
   (error) => {
     console.error('API Error:', error.response?.data || error.message)
     
     if (error.response) {
-      // Le serveur a répondu avec un statut d'erreur
       console.error('Status:', error.response.status)
       console.error('Data:', error.response.data)
+      console.error('Headers:', error.response.headers)
     } else if (error.request) {
-      // La requête a été faite mais aucune réponse n'a été reçue
       console.error('No response received:', error.request)
     } else {
-      // Quelque chose s'est mal passé lors de la configuration de la requête
       console.error('Error:', error.message)
     }
     
